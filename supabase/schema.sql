@@ -1,0 +1,12 @@
+create extension if not exists pgcrypto;
+create table if not exists public.portfolios(id uuid primary key default gen_random_uuid(),user_id uuid not null references auth.users(id) on delete cascade,slug text not null unique,name text not null default '',headline text not null default '',bio text not null default '',location text not null default '',email text not null default '',website text not null default '',skills text[] not null default '{}',projects jsonb not null default '[]',theme text not null default 'moss',is_published boolean not null default false,created_at timestamptz not null default now(),updated_at timestamptz not null default now());
+create index if not exists portfolios_user_id_idx on public.portfolios(user_id);
+create table if not exists public.payment_orders(id uuid primary key default gen_random_uuid(),user_id uuid not null references auth.users(id) on delete cascade,razorpay_order_id text not null unique,razorpay_payment_id text unique,amount integer not null check(amount>0),currency text not null default 'INR',status text not null default 'created' check(status in ('created','paid','failed','refunded')),created_at timestamptz not null default now());
+create table if not exists public.entitlements(id uuid primary key default gen_random_uuid(),user_id uuid not null references auth.users(id) on delete cascade,product_key text not null,source_order_id uuid references public.payment_orders(id),created_at timestamptz not null default now(),unique(user_id,product_key));
+alter table public.portfolios enable row level security;alter table public.payment_orders enable row level security;alter table public.entitlements enable row level security;
+create policy "owner portfolio access" on public.portfolios for all to authenticated using(auth.uid()=user_id) with check(auth.uid()=user_id);
+create policy "public published portfolio read" on public.portfolios for select to anon,authenticated using(is_published=true);
+create policy "owner reads orders" on public.payment_orders for select to authenticated using(auth.uid()=user_id);
+create policy "owner reads entitlements" on public.entitlements for select to authenticated using(auth.uid()=user_id);
+grant select,insert,update,delete on public.portfolios to authenticated;grant select on public.portfolios to anon;grant select on public.payment_orders,public.entitlements to authenticated;grant all on public.payment_orders,public.entitlements to service_role;
+-- No client write policies for payment orders/entitlements. Webhook uses service role.
